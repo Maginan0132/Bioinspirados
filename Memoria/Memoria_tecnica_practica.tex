@@ -1,0 +1,361 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=1.7cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{amsmath}
+
+\hypersetup{colorlinks=true,urlcolor=blue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+\renewcommand{\arraystretch}{1.12}
+
+\title{\textbf{Memoria técnica de la práctica}\\[0.3em]
+\large Resolución de problemas mediante algoritmos genéticos}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Introducción y entorno}
+
+El objetivo de la práctica es diseñar, implementar y evaluar algoritmos genéticos (AG) capaces de resolver
+tres problemas de naturaleza distinta: optimización combinatoria (problema del viajante de comercio en la
+Comunidad de Madrid), optimización continua multimodal (función de Himmelblau) y neuroevolución de un
+perceptrón multicapa para controlar el módulo de \textit{Lunar Lander}. Todos los operadores se han
+programado en Python sobre el esqueleto suministrado, sin utilizar bibliotecas externas de algoritmos
+evolutivos (DEAP, PyGAD, etc.).
+
+El trabajo se reparte en dos notebooks: el de algoritmos genéticos, que contiene el motor del AG, el TSP y
+la función de Himmelblau (Tareas 1 a 3), y el de Gymnasium, con la neuroevolución de Lunar Lander
+(Tarea 4). En ambos se han dejado todas las salidas y gráficas visibles.
+
+\section{Motor de algoritmos genéticos (Tarea 1)}
+
+El núcleo es una clase base \texttt{AG} que implementa el ciclo evolutivo y que se reutiliza en los
+problemas variando únicamente la representación, la función de calidad y los operadores. Cada problema
+define una subclase con sus métodos \texttt{create} (población inicial), \texttt{crossover} y
+\texttt{mutate}.
+
+\begin{itemize}[leftmargin=*,itemsep=0.15em]
+    \item \textbf{Parámetros configurables:} probabilidad de cruce y de mutación, tamaño del torneo $T$,
+    tamaño de población, longitud del cromosoma y elitismo.
+    \item \textbf{Selección por torneo:} se toman $T$ individuos al azar de la población y se devuelve una
+    copia del mejor. Como la población se ordena por calidad en cada generación, basta con quedarse con el
+    índice más bajo. Devolver una copia evita efectos laterales cuando después se cruza o se muta.
+    \item \textbf{Reemplazo generacional con elitismo:} en cada generación se ordena la población, se
+    conservan los mejores individuos y el resto de la nueva población se genera mediante selección, cruce y
+    mutación. La clase base conserva los dos mejores individuos; en la neuroevolución se amplía a 8.
+    \item \textbf{Maximización:} la clase base ordena de mayor a menor calidad. Para minimizar (distancia
+    del TSP, función de Himmelblau) la función de calidad se transforma: $1/(1+L)$ en el TSP y $-f$ en
+    Himmelblau.
+    \item \textbf{Monitorización:} el método \texttt{evolve} muestra la calidad del mejor individuo cada
+    cierto número de generaciones. Para las gráficas de convergencia se registra el historial por
+    generación: mejor valor y media en Himmelblau, y mejor valor, media y desviación típica en Lunar
+    Lander.
+\end{itemize}
+
+Como comprobación del motor se resolvió un problema sencillo con codificación sobre un alfabeto (minimizar
+la suma de los genes de un cromosoma de 10 posiciones, con cruce uniforme y mutación por intercambio). El
+algoritmo alcanza el óptimo (calidad 1.0 con el cromosoma de todo ceros) en menos de 100 generaciones.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{p{2.1cm}p{3.4cm}p{2.8cm}p{3.0cm}p{3.8cm}}
+\toprule
+\textbf{Problema} & \textbf{Representación} & \textbf{Cruce} & \textbf{Mutación} & \textbf{Calidad} \\
+\midrule
+TSP & permutación de 179 poblaciones & Order Crossover (OX) & inversión de subsecuencia & $1/(1+L)$, con $L$ longitud del ciclo en km \\
+Himmelblau & vector real $(x,y)\in[-5,5]^2$ & BLX-$\alpha$ y aritmético & gaussiana con cotas & $-f(x,y)$ \\
+Lunar Lander & vector real de pesos y sesgos del MLP en $[-1.5,1.5]$ & aritmético con intercambio de genes & gaussiana por gen, con saltos y reinicios & recompensa media en 6 episodios \\
+\bottomrule
+\end{tabular}
+\caption{Componentes del AG utilizados en cada problema.}
+\end{table}
+
+\section{Problema del viajante de comercio en la Comunidad de Madrid (Tarea 2)}
+
+\subsection{Formulación}
+
+Hay que encontrar el ciclo cerrado de menor longitud que pase una sola vez por cada uno de los
+\textbf{179 municipios} del conjunto de datos. La distancia entre dos poblaciones es la euclídea entre sus
+coordenadas (latitud y longitud) multiplicada por 111.1 km por grado, y la longitud de un recorrido es la
+suma de las distancias entre poblaciones consecutivas, incluyendo la vuelta al origen. Es una aproximación
+(un grado de longitud mide menos que uno de latitud a esta latitud), por lo que los kilómetros que se dan
+son aproximados y sirven para comparar rutas entre sí.
+
+Cada individuo es una permutación de las 179 poblaciones, de modo que no hay ciudades repetidas ni omitidas.
+En el conjunto de datos hay dos municipios con coordenadas idénticas, por lo que los operadores comparan las
+ciudades por identidad del objeto y no por el valor de sus coordenadas.
+
+\subsection{Operadores}
+
+\begin{itemize}[leftmargin=*,itemsep=0.15em]
+    \item \textbf{Cruce OX (\textit{Order Crossover}):} se eligen dos puntos de corte, el hijo copia del
+    primer padre el segmento comprendido entre ellos y el resto de posiciones se completa, a partir del
+    segundo corte y de forma cíclica, con las ciudades del segundo padre en el orden en que aparecen y sin
+    repetir las ya copiadas. Cada pareja de padres genera dos hijos distintos intercambiando sus papeles. El
+    resultado es siempre una permutación válida.
+    \item \textbf{Mutación por inversión:} con probabilidad \texttt{pmut} se eligen dos posiciones y se
+    invierte el orden de las ciudades que hay entre ellas. Es un movimiento parecido al 2-opt, ya que solo
+    cambia dos aristas del recorrido y mantiene el resto de vecindades.
+\end{itemize}
+
+\subsection{Configuración y resultados}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{lc}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} \\
+\midrule
+Tamaño de población & 150 \\
+Torneo ($T$) & 12 \\
+Probabilidad de cruce & 0.70 \\
+Probabilidad de mutación & 0.30 \\
+Elitismo & 2 mejores individuos \\
+\bottomrule
+\end{tabular}
+\caption{Configuración del AG en el TSP.}
+\end{table}
+
+En una primera ejecución de 5000 generaciones la mejor ruta pasó de 10063.61 km, en la población inicial, a
+\textbf{1252.74 km}. Una segunda ejecución de 10000 generaciones, partiendo de una población ya evolucionada,
+llegó a \textbf{1247.25 km}, que coincide con la solución de referencia que proponía el notebook.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.92\linewidth]{tsp_convergencia.png}
+\caption{Longitud de la mejor ruta (registrada cada 500 generaciones) en las dos ejecuciones.}
+\end{figure}
+
+La curva muestra dos fases. En las primeras 500 generaciones la longitud cae de 10063.61 km a 1868.08 km,
+y hasta la generación 4500 baja a 1252.74 km con mejoras cada vez más pequeñas. En la segunda ejecución la
+mejor ruta se mantiene en 1264.57 km entre las generaciones 500 y 6000, y las mejoras posteriores (1257.17,
+1247.51 y 1247.25 km) llegan a saltos. Esto sugiere que la población pasa largos periodos atrapada en
+óptimos locales y que solo mutaciones favorables, poco frecuentes, permiten salir de ellos.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.55\linewidth]{tsp_15000.png}
+\caption{Mejor ruta obtenida sobre el mapa de la Comunidad de Madrid (1247.251 km).}
+\end{figure}
+
+\section{Optimización de la función de Himmelblau (Tarea 3)}
+
+\subsection{Formulación y operadores}
+
+Se minimiza $f(x,y)=(x^2+y-11)^2+(x+y^2-7)^2$ en $[-5,5]^2$. La función tiene cuatro mínimos globales con
+$f=0$, en $(3.0,\,2.0)$, $(-2.805,\,3.131)$, $(-3.779,\,-3.283)$ y $(3.584,\,-1.848)$, que numeramos del 1 al 4
+en ese orden. El individuo es un vector real de dos genes y las cotas se respetan estrictamente.
+
+\begin{itemize}[leftmargin=*,itemsep=0.15em]
+    \item \textbf{Cruce BLX-$\alpha$} ($\alpha=0.5$): cada gen del hijo se toma de forma uniforme en
+    $[\min-\alpha d,\ \max+\alpha d]$, siendo $d$ la diferencia entre los genes de los padres, y se recorta a
+    las cotas. Permite generar puntos fuera del segmento que une a los padres.
+    \item \textbf{Cruce aritmético:} $h_1=\lambda a+(1-\lambda)b$ y $h_2=(1-\lambda)a+\lambda b$ con
+    $\lambda\in[0,1]$ aleatorio. Los hijos quedan siempre entre los padres y, por tanto, dentro del dominio.
+    \item \textbf{Mutación gaussiana:} con probabilidad \texttt{pmut} se suma ruido $N(0,\sigma)$ a cada gen
+    y se recorta a $[-5,5]$.
+\end{itemize}
+
+\subsection{Experimentación}
+
+Cada ejecución converge normalmente a un único mínimo, porque la población pierde diversidad. Por eso se
+lanzaron \textbf{50 ejecuciones independientes} por configuración y se registró el valor de $f$ del mejor
+individuo y el mínimo al que llegó (tolerancia de 0.05). Todas las configuraciones usan probabilidad de
+cruce 0.8 y elitismo, y las que no indican otro valor tienen población 100, 100 generaciones, $T=3$,
+$p_{mut}=0.3$ y $\sigma=0.3$.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{p{5.6cm}ccc}
+\toprule
+\textbf{Configuración} & \textbf{$f$ media} & \textbf{$f$ máxima} & \textbf{Ejecuciones por mínimo (1/2/3/4)} \\
+\midrule
+BLX-$\alpha$ & $1.9\cdot10^{-31}$ & $3.2\cdot10^{-30}$ & 28 / 5 / 3 / 14 \\
+Aritmético & $2.6\cdot10^{-8}$ & $5.3\cdot10^{-7}$ & 36 / 2 / 0 / 12 \\
+BLX-$\alpha$, población 30 y 60 generaciones & $6.4\cdot10^{-5}$ & $1.1\cdot10^{-3}$ & 20 / 10 / 8 / 12 \\
+BLX-$\alpha$, $T=2$, $p_{mut}=0.5$, $\sigma=0.5$ & $1.8\cdot10^{-4}$ & $7.8\cdot10^{-4}$ & 35 / 4 / 0 / 11 \\
+\bottomrule
+\end{tabular}
+\caption{Resultados de 50 ejecuciones independientes por configuración.}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.95\linewidth]{himm_convergencia.png}
+\caption{Valor de $f$ del mejor individuo por generación (20 ejecuciones, escala logarítmica) y mediana de la
+media de la población.}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{himm_poblacion.png}
+\caption{Evolución de la población (BLX-$\alpha$) sobre las curvas de nivel; las cruces marcan los mínimos.}
+\end{figure}
+
+\subsection{Análisis}
+
+\begin{itemize}[leftmargin=*,itemsep=0.15em]
+    \item \textbf{Precisión:} con BLX-$\alpha$ el mejor individuo llega a $f\approx10^{-16}$, el límite de la
+    precisión en coma flotante, hacia la generación 45--50. El cruce aritmético converge peor: en varias
+    ejecuciones se estanca entre $10^{-5}$ y $10^{-9}$, porque solo genera puntos entre los padres y la
+    población se contrae sin poder explorar fuera de ese intervalo.
+    \item \textbf{Los cuatro mínimos:} en las 50 ejecuciones de cada configuración ninguna acabó fuera de los
+    cuatro mínimos, pero una ejecución aislada solo encuentra uno. Con ejecuciones independientes BLX-$\alpha$ localiza
+    los cuatro con la configuración base y con la de población pequeña, mientras que el cruce aritmético y la
+    configuración con más mutación no encontraron el mínimo 3 en ninguna ejecución. El mínimo 1, $(3,2)$, es el más
+    frecuente en todas las configuraciones (entre 20 y 36 de 50), lo que sugiere que su cuenca de atracción es
+    la mayor dentro del dominio.
+    \item \textbf{Presión de selección y diversidad:} la población pequeña con pocas generaciones deja el
+    resultado más lejos del cero exacto, pero reparte mejor las ejecuciones entre los mínimos. La media de la
+    población se mantiene en torno a 1 sin llegar a cero porque con $p_{mut}=0.3$ cada generación se perturba
+    una parte de los hijos, mientras que el mejor individuo, protegido por el elitismo, sí converge.
+    \item \textbf{Pérdida de diversidad:} en la figura de la población se ve que a partir de la generación 10
+    todos los individuos están en una única cuenca de atracción. Para mantener varios mínimos en una misma
+    ejecución habría que introducir técnicas de nichos, como \textit{crowding} o \textit{fitness sharing}; en
+    esta práctica se ha resuelto con múltiples ejecuciones independientes.
+\end{itemize}
+
+\section{Neuroevolución de un MLP en Lunar Lander (Tarea 4)}
+
+\subsection{Solución propuesta}
+
+Para resolver el problema de \textit{Lunar Lander} hemos utilizado un algoritmo genético que modifica los pesos
+y los sesgos de una red neuronal. Cada individuo representa una posible configuración de la red y contiene
+todos sus parámetros en una lista de números reales.
+
+La red recibe las ocho variables del entorno: posición, velocidad, ángulo y estado de las patas. A partir de
+ellas calcula cuatro resultados, uno por cada acción disponible, y el programa elige la mayor. Para evaluar
+cada individuo, se ejecuta el agente varias veces y se calcula la recompensa media.
+
+Las pruebas se realizaron con \texttt{LunarLander-v3}. El criterio utilizado fue conseguir al menos
+\textbf{200 puntos} de recompensa media.
+
+Con la arquitectura final $(8,16,8,4)$ el cromosoma tiene $D=(8\cdot16+16)+(16\cdot8+8)+(8\cdot4+4)=316$
+genes. Los operadores son los siguientes: cruce aritmético, en el que cada gen se mezcla con un peso aleatorio
+y, con probabilidad 0.25, el gen se hereda tal cual de uno de los padres; y mutación gaussiana gen a gen, en la
+que además un 12\,\% de los genes mutados se reinicializa aleatoriamente y un 8\,\% recibe un salto de
+desviación triple. La desviación de la mutación decrece linealmente a lo largo de la ejecución, desde 0.22
+hasta aproximadamente 0.08 en la última generación. Para que la evaluación sea estable cada individuo se evalúa en 6 episodios con
+semillas fijas, y la recompensa media es su calidad.
+
+\subsection{Pruebas y cambios realizados}
+
+Al comenzar, la configuración utilizada tenía una población de 60 individuos, 150 generaciones y una red
+\((8,16,4)\). El resultado no se consideró suficiente porque el algoritmo se estancaba y llegaba como mucho
+a aproximadamente -83 puntos en torno a la generación 90.
+
+Probamos varias modificaciones para conseguir mejorar la búsqueda:
+
+\begin{itemize}[leftmargin=*,itemsep=0.15em]
+    \item Aumentamos la población de 60 a 100 individuos para disponer de mayor variedad.
+    \item Subimos el número de generaciones de 150 a 200.
+    \item Cambiamos la red de \((8,16,4)\) a \((8,16,8,4)\), añadiendo una capa intermedia.
+    \item Cambiamos la función sigmoide por la tangente hiperbólica \texttt{tanh}.
+    \item Ampliamos los límites de los pesos de \([-1,1]\) a \([-1.5,1.5]\).
+    \item Aumentamos la mutación para explorar soluciones diferentes.
+    \item Elevamos el elitismo de 4 a 8 individuos.
+\end{itemize}
+
+También introducimos mutaciones normales, mutaciones más grandes de forma ocasional y reinicialización
+aleatoria de algunos genes. Cuando pasaban varias generaciones sin mejorar, añadíamos individuos nuevos a
+la población. Estas modificaciones permitieron evitar que la búsqueda se quedara siempre en soluciones
+parecidas.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{p{4.2cm}p{4.1cm}p{4.7cm}}
+\toprule
+\textbf{Elemento} & \textbf{Configuración inicial} & \textbf{Configuración final} \\
+\midrule
+Arquitectura & 8-16-4 & 8-16-8-4 \\
+Población & 60 & 100 \\
+Generaciones & 150 & 200 \\
+Torneo & 5 & 4 \\
+Probabilidad de cruce & 0.80 & 0.90 \\
+Probabilidad de mutación & 0.12 & 0.28 \\
+Desviación de mutación & 0.15 & 0.22 \\
+Elitismo & 4 & 8 \\
+Límites & $[-1,1]$ & $[-1.5,1.5]$ \\
+Episodios por individuo & 8 & 6 \\
+\bottomrule
+\end{tabular}
+\caption{Valores principales utilizados en las pruebas.}
+\end{table}
+
+\subsection{Resultado final}
+
+Con la última configuración el algoritmo obtuvo un mejor fitness de \textbf{266.08 puntos}. La evolución
+por bloques fue la siguiente:
+
+\begin{center}
+\begin{tabular}{cc}
+\toprule
+\textbf{Generaciones} & \textbf{Mejor fitness} \\
+\midrule
+1--50 & -6.86 \\
+51--100 & 158.05 \\
+101--150 & 223.56 \\
+151--200 & 266.08 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+El agente superó los 200 puntos a partir de la generación 135. Después se realizó una evaluación
+independiente con diez episodios y semillas distintas a las del entrenamiento, obteniendo una media de
+\textbf{256.44 puntos}, por lo que el resultado no depende de una única ejecución favorable. Los diez
+episodios dieron entre 216.83 y 294.39 puntos, es decir, todos superaron los 200.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.88\linewidth,height=.27\textheight,keepaspectratio]{evolucion_neuroevolucion.png}
+\caption{Evolución del mejor agente y objetivo de 200 puntos.}
+\end{figure}
+
+La media de la población se mantiene muy por debajo del mejor individuo (entre -78 y -321 puntos en las
+generaciones registradas) y su desviación típica es alta (hasta 308 puntos). Esto es lo esperado con una mutación elevada y con la
+incorporación de individuos nuevos cuando hay estancamiento: hay muchos individuos que se estrellan y solo
+unos pocos que aterrizan bien.
+
+\subsection{Vídeos y pesos guardados}
+
+Se grabaron vídeos del mejor agente de cada bloque de 50 generaciones. Los cuatro vídeos se combinaron en
+uno único dividido en dos filas y dos columnas:
+\href{run:./Material%20para%20la%20práctica%20de%20neuroevolución/videos/lunar_lander_evolucion_2x2.mp4}
+{vídeo 2x2}. En cada cuadrante se muestra un único episodio, que dio 15.96, 235.74, 125.18 y 251.01
+puntos respectivamente; como es un solo episodio con una semilla distinta, no tiene por qué coincidir con
+la recompensa media del agente.
+
+Los mejores parámetros están guardados en
+\href{run:./Material%20para%20la%20práctica%20de%20neuroevolución/mejor_lunar_lander.npy}
+{\texttt{mejor\_lunar\_lander.npy}}. Este archivo permite cargar directamente el controlador entrenado sin
+volver a ejecutar las 200 generaciones.
+
+\section{Conclusiones}
+
+\begin{itemize}[leftmargin=*,itemsep=0.15em]
+    \item Un mismo motor de AG, con selección por torneo, reemplazo generacional y elitismo, resuelve los tres
+    problemas cambiando solo la representación y los operadores: permutaciones, vectores reales con cotas y
+    pesos de una red neuronal.
+    \item En el TSP la combinación de OX y mutación por inversión llega a una ruta de 1247.25 km sobre los 179
+    municipios, pero con periodos largos de estancamiento.
+    \item En Himmelblau, BLX-$\alpha$ alcanza la precisión de la máquina y supera al cruce aritmético. Los
+    cuatro mínimos se localizan con ejecuciones independientes, no en una sola ejecución.
+    \item En Lunar Lander la neuroevolución alcanza una recompensa media de 256.44 puntos en una evaluación
+    independiente, por encima del umbral de 200. Los cambios que más ayudaron fueron la red más profunda con
+    \texttt{tanh}, la mayor población y elitismo, y la inmigración de individuos nuevos cuando hay
+    estancamiento.
+\end{itemize}
+
+\end{document}
