@@ -1,0 +1,121 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage[margin=1.7cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+
+\hypersetup{colorlinks=true,urlcolor=blue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+\renewcommand{\arraystretch}{1.12}
+
+\title{\textbf{Memoria técnica de la práctica}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Solución propuesta}
+
+Para resolver el problema de \textit{Lunar Lander} hemos utilizado un algoritmo genético que modifica los pesos
+y los sesgos de una red neuronal. Cada individuo representa una posible configuración de la red y contiene
+todos sus parámetros en una lista de números reales.
+
+La red recibe las ocho variables del entorno: posición, velocidad, ángulo y estado de las patas. A partir de
+ellas calcula cuatro resultados, uno por cada acción disponible, y el programa elige la mayor. Para evaluar
+cada individuo, se ejecuta el agente varias veces y se calcula la recompensa media.
+
+Las pruebas se realizaron con \texttt{LunarLander-v3}. El criterio utilizado fue conseguir al menos
+\textbf{200 puntos} de recompensa media.
+
+\section{Pruebas y cambios realizados}
+
+Al comenzar, la configuración utilizada tenía una población de 60 individuos, 150 generaciones y una red
+\((8,16,4)\). El resultado no se consideró suficiente porque el algoritmo se estancaba y llegaba como mucho
+a aproximadamente -83 puntos en torno a la generación 90.
+
+Probamos varias modificaciones para conseguir mejorar la búsqueda:
+
+\begin{itemize}[leftmargin=*,itemsep=0.15em]
+    \item Aumentamos la población de 60 a 100 individuos para disponer de mayor variedad.
+    \item Subimos el número de generaciones de 150 a 200.
+    \item Cambiamos la red de \((8,16,4)\) a \((8,16,8,4)\), añadiendo una capa intermedia.
+    \item Cambiamos la función sigmoide por la tangente hiperbólica \texttt{tanh}.
+    \item Ampliamos los límites de los pesos de \([-1,1]\) a \([-1.5,1.5]\).
+    \item Aumentamos la mutación para explorar soluciones diferentes.
+    \item Elevamos el elitismo de 4 a 8 individuos.
+\end{itemize}
+
+También introducimos mutaciones normales, mutaciones más grandes de forma ocasional y reinicialización
+aleatoria de algunos genes. Cuando pasaban varias generaciones sin mejorar, añadíamos individuos nuevos a
+la población. Estas modificaciones permitieron evitar que la búsqueda se quedara siempre en soluciones
+parecidas.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{p{4.2cm}p{4.1cm}p{4.7cm}}
+\toprule
+\textbf{Elemento} & \textbf{Configuración inicial} & \textbf{Configuración final} \\
+\midrule
+Arquitectura & 8-16-4 & 8-16-8-4 \\
+Población & 60 & 100 \\
+Generaciones & 150 & 200 \\
+Torneo & 5 & 4 \\
+Probabilidad de cruce & 0.80 & 0.90 \\
+Probabilidad de mutación & 0.12 & 0.28 \\
+Desviación de mutación & 0.15 & 0.22 \\
+Elitismo & 4 & 8 \\
+Límites & $[-1,1]$ & $[-1.5,1.5]$ \\
+Episodios por individuo & 8 & 6 \\
+\bottomrule
+\end{tabular}
+\caption{Valores principales utilizados en las pruebas.}
+\end{table}
+
+\section{Resultado final}
+
+Con la última configuración el algoritmo obtuvo un mejor fitness de \textbf{266.08 puntos}. La evolución
+por bloques fue la siguiente:
+
+\begin{center}
+\begin{tabular}{cc}
+\toprule
+\textbf{Generaciones} & \textbf{Mejor fitness} \\
+\midrule
+1--50 & -6.86 \\
+51--100 & 158.05 \\
+101--150 & 223.56 \\
+151--200 & 266.08 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+El agente superó los 200 puntos a partir de la generación 135. Después se realizó una evaluación
+independiente con diez episodios, obteniendo una media de \textbf{256.44 puntos}, por lo que el resultado
+no depende de una única ejecución favorable.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.88\linewidth,height=.27\textheight,keepaspectratio]{evolucion_neuroevolucion.png}
+\caption{Evolución del mejor agente y objetivo de 200 puntos.}
+\end{figure}
+
+\section{Vídeos y pesos guardados}
+
+Se grabaron vídeos del mejor agente de cada bloque de 50 generaciones. Los cuatro vídeos se combinaron en
+uno único dividido en dos filas y dos columnas:
+\href{run:./Material%20para%20la%20práctica%20de%20neuroevolución/videos/lunar_lander_evolucion_2x2.mp4}
+{vídeo 2x2}.
+
+Los mejores parámetros están guardados en
+\href{run:./Material%20para%20la%20práctica%20de%20neuroevolución/mejor_lunar_lander.npy}
+{\texttt{mejor\_lunar\_lander.npy}}. Este archivo permite cargar directamente el controlador entrenado sin
+volver a ejecutar las 200 generaciones.
+
+\end{document}

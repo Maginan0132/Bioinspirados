@@ -31,7 +31,7 @@ class MLP:
         self.laccuracy = [] # hold all traced accuracies to draw graph
         
     def sigm (self, neta):
-        return 1.0 / (1.0 + np.exp(-neta))
+        return np.tanh(neta)
     
     def forward (self, x): # fast forward (optimized in time, but not use to train!)
         for i in range(len(self.b)):
