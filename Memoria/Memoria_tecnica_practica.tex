@@ -364,8 +364,9 @@ genes seleccionados. Los pesos se mantienen entre $[-3,3]$.
 
 Durante un episodio se actualiza el número de tuberías superadas \(s\). También se mide el tiempo que el
 paquete permanece activo y se calcula una bonificación de centrado vertical \(C\), que aumenta cuando la
-posición del pájaro se aproxima al centro del hueco de la tubería próxima. Se realizaron tres iteraciones
-sobre el fitness.
+posición del pájaro se aproxima al centro del hueco de la tubería próxima. Se realizaron iteraciones experimentales sobre el fitness. Las primeras tres compararon el diseño
+base, una configuración reforzada y una restauración del fitness simple. La cuarta reutiliza la
+configuración más eficaz como punto de partida y modifica únicamente la evaluación final.
 
 \textbf{Iteración 1: fitness base.} La fórmula fue
 \[
@@ -403,26 +404,39 @@ obtuvieron 38.70 puntos de validación. Una reproducción con una semilla selecc
 10 tuberías. Una evaluación posterior sobre 20 partidas nuevas obtuvo una media de \textbf{3.2 tuberías},
 con mínimo 0 y máximo 10.
 
+\textbf{Iteración 4: configuración reforzada y selección representativa del vídeo.} La cuarta iteración
+vuelve al mejor diseño observado en la iteración 2: arquitectura $(12,24,12,2)$, población de 150,
+600 generaciones, seis episodios por individuo, élite de 10, torneo de 5, cruce del 90\,\%, mutación
+del 18\,\%, sigma de 0.30 a 0.04 y función
+\[
+F=12s+0{.}01C+0{.}002p-15.
+\]
+El objetivo de validación vuelve a ser 240 puntos. Además, se amplía la evaluación independiente final
+de 20 a 50 semillas nuevas y se elimina la reproducción del vídeo basada en una única semilla fija.
+El vídeo se obtiene evaluando el campeón en todas las semillas finales y grabando la partida en la que
+supera más tuberías. Esta modificación mejora la representatividad visual, pero no cambia los pesos ni
+pretende atribuir al máximo observado el comportamiento medio del agente.
+
 \begin{table}[ht]
 \centering
 \scriptsize
-\begin{tabular}{p{2.35cm}p{3.55cm}p{3.55cm}p{3.55cm}}
+\begin{tabular}{p{2.15cm}p{2.95cm}p{2.95cm}p{2.95cm}p{2.95cm}}
 \toprule
-\textbf{Elemento} & \textbf{Iteración 1} & \textbf{Iteración 2} & \textbf{Iteración 3} \\
+\textbf{Elemento} & \textbf{Iteración 1} & \textbf{Iteración 2} & \textbf{Iteración 3} & \textbf{Iteración 4} \\
 \midrule
 Arquitectura & $12$-$20$-$10$-$2$ & $12$-$24$-$12$-$2$ & $12$-$24$-$12$-$2$ \\
-Población / generaciones & $100/400$ & $150/600$ & $150/600$ \\
-Episodios por individuo & 4 & 6 & 6 \\
-Élite / torneo & $5/4$ & $10/5$ & $10/5$ \\
-Cruce / mutación & $0.90/0.10$ & $0.90/0.18$ & $0.90/0.18$ \\
-Sigma inicial / final & $0.30/0.05$ & $0.30/0.04$ & $0.30/0.04$ \\
-Semillas de validación & 5 & 10 & 10 \\
-Objetivo & 300 & 240 & 200 \\
-Fitness & $10s+0.01C+0.001p$ & $12s+0.01C+0.002p-15$ & $10s+0.01C+0.001p$ \\
-Resultado & 89.35 puntos & 141.31 puntos & 38.70 puntos \\
+Población / generaciones & $100/400$ & $150/600$ & $150/600$ & $150/600$ \\
+Episodios por individuo & 4 & 6 & 6 & 6 \\
+Élite / torneo & $5/4$ & $10/5$ & $10/5$ & $10/5$ \\
+Cruce / mutación & $0.90/0.10$ & $0.90/0.18$ & $0.90/0.18$ & $0.90/0.18$ \\
+Sigma inicial / final & $0.30/0.05$ & $0.30/0.04$ & $0.30/0.04$ & $0.30/0.04$ \\
+Semillas de validación & 5 & 10 & 10 & 10 entrenamiento / 50 final \\
+Objetivo & 300 & 240 & 200 & 240 \\
+Fitness & $10s+0.01C+0.001p$ & $12s+0.01C+0.002p-15$ & $10s+0.01C+0.001p$ & $12s+0.01C+0.002p-15$ \\
+Resultado conocido & 89.35 puntos & 141.31 puntos & 38.70 puntos & Pendiente de nueva ejecución \\
 \bottomrule
 \end{tabular}
-\caption{Tres iteraciones probadas para Flappy Bird.}
+\caption{Cuatro iteraciones probadas para Flappy Bird.}
 \end{table}
 
 \subsection{Análisis y evaluación}
