@@ -25,14 +25,14 @@
 \section{Introducción y entorno}
 
 El objetivo de la práctica es diseñar, implementar y evaluar algoritmos genéticos (AG) capaces de resolver
-tres problemas de naturaleza distinta: optimización combinatoria (problema del viajante de comercio en la
-Comunidad de Madrid), optimización continua multimodal (función de Himmelblau) y neuroevolución de un
-perceptrón multicapa para controlar el módulo de \textit{Lunar Lander}. Todos los operadores se han
+cuatro problemas de naturaleza distinta: optimización combinatoria (problema del viajante de comercio en la
+Comunidad de Madrid), optimización continua multimodal (función de Himmelblau) y neuroevolución de
+perceptrones multicapa para controlar \textit{Lunar Lander} y \textit{Flappy Bird}. Todos los operadores se han
 programado en Python sobre el esqueleto suministrado, sin utilizar bibliotecas externas de algoritmos
 evolutivos (DEAP, PyGAD, etc.).
 
 El trabajo se reparte en dos notebooks: el de algoritmos genéticos, que contiene el motor del AG, el TSP y
-la función de Himmelblau (Tareas 1 a 3), y el de Gymnasium, con la neuroevolución de Lunar Lander
+la función de Himmelblau (Tareas 1 a 3), y el de Gymnasium, con la neuroevolución de Lunar Lander y Flappy Bird
 (Tarea 4). En ambos se han dejado todas las salidas y gráficas visibles.
 
 \section{Motor de algoritmos genéticos (Tarea 1)}
@@ -342,10 +342,112 @@ Los mejores parámetros están guardados en
 {\texttt{mejor\_lunar\_lander.npy}}. Este archivo permite cargar directamente el controlador entrenado sin
 volver a ejecutar las 200 generaciones.
 
+\section{Neuroevolución de un MLP en Flappy Bird (Tarea 5)}
+
+\subsection{Red y representación}
+
+En \textit{Flappy Bird} se utiliza el entorno \texttt{FlappyBird-v0} de Gymnasium. La observación tiene
+12 valores normalizados que contienen información sobre la posición horizontal y las alturas de las tuberías,
+así como la posición vertical, velocidad y orientación del pájaro. La red neuronal tiene arquitectura
+\((12,24,12,2)\), dos capas ocultas con \texttt{tanh}, y dos neuronas de salida: la salida mayor representa
+la acción de no hacer nada o aletear.
+
+El tamaño del cromosoma es
+\[
+D=(12\cdot24+24)+(24\cdot12+12)+(12\cdot2+2)=638
+\]
+genes, donde se incluyen todos los pesos y sesgos. Cada individuo es una configuración distinta de la red.
+La selección se realiza por torneo, el cruce es uniforme entre pesos y la mutación suma ruido gaussiano a los
+genes seleccionados. Los pesos se mantienen entre $[-3,3]$.
+
+\subsection{Diseño de la función de calidad}
+
+Durante un episodio se actualiza el número de tuberías superadas \(s\). También se mide el tiempo que el
+paquete permanece activo y se calcula una bonificación de centrado vertical \(C\), que aumenta cuando la
+posición del pájaro se aproxima al centro del hueco de la tubería próxima. Se realizaron tres iteraciones
+sobre el fitness.
+
+\textbf{Iteración 1: fitness base.} La fórmula fue
+\[
+F=10s+0{.}01C+0{.}001p,
+\]
+donde \(p\) es el número de pasos sobrevividos. Cada individuo se evaluó en 4 episodios y el fitness final
+se obtuvo como media de las partidas. Esta primera ejecución utilizó una población de 100 individuos,
+400 generaciones, arquitectura $(12,20,10,2)$, élite de 5 individuos, torneo de 4, cruce del 90\,\%,
+mutación del 10\,\%, sigma inicial 0.30 y sigma final 0.05. El objetivo de validación fue 300 puntos.
+La validación obtuvo \textbf{89.35 puntos}, equivalente aproximadamente a cuatro tuberías en las partidas
+favorables.
+
+\textbf{Iteración 2: mayor población y premio reforzado.} Se amplió la red a $(12,24,12,2)$, la población
+a 150 individuos y las generaciones a 600. También se subieron a 6 los episodios por individuo, a 10 la élite,
+a 5 el tamaño del torneo y al 18\,\% la probabilidad de mutación. Se mantuvo el cruce al 90\,\% y se redujo
+la sigma final a 0.04. El fitness pasó a
+\[
+F=12s+0{.}01C+0{.}002p-15,
+\]
+restando 15 puntos si el episodio terminaba con choque. El objetivo de validación se fijó en 240 puntos.
+Esta configuración obtuvo 141.31 puntos de validación. En 20 partidas nuevas alcanzó una media de
+\textbf{10.9 tuberías}, con mínimo 1 y máximo 31. Sin embargo, el vídeo de una semilla concreta mostró que
+esa solución podía morir antes de pasar una tubería.
+
+\textbf{Iteración 3: restauración del fitness estable.} Se mantuvieron arquitectura, población, generaciones,
+número de episodios, elitismo y operadores de la segunda iteración. La función de calidad volvió a priorizar
+directamente las tuberías superadas, sin penalización fija por choque:
+\[
+F=10s+0{.}01C+0{.}001p.
+\]
+La eliminación de la penalización evita que una política que llega cerca del objetivo sea castigada además
+por terminar el episodio, aunque mantiene la bonificación por supervivencia y centrado. El objetivo se bajó
+a 200 puntos, aproximadamente 20 tuberías según la parte principal del fitness. Con esta configuración se
+obtuvieron 38.70 puntos de validación. Una reproducción con una semilla seleccionada automáticamente pasó
+10 tuberías. Una evaluación posterior sobre 20 partidas nuevas obtuvo una media de \textbf{3.2 tuberías},
+con mínimo 0 y máximo 10.
+
+\begin{table}[ht]
+\centering
+\scriptsize
+\begin{tabular}{p{2.35cm}p{3.55cm}p{3.55cm}p{3.55cm}}
+\toprule
+\textbf{Elemento} & \textbf{Iteración 1} & \textbf{Iteración 2} & \textbf{Iteración 3} \\
+\midrule
+Arquitectura & $12$-$20$-$10$-$2$ & $12$-$24$-$12$-$2$ & $12$-$24$-$12$-$2$ \\
+Población / generaciones & $100/400$ & $150/600$ & $150/600$ \\
+Episodios por individuo & 4 & 6 & 6 \\
+Élite / torneo & $5/4$ & $10/5$ & $10/5$ \\
+Cruce / mutación & $0.90/0.10$ & $0.90/0.18$ & $0.90/0.18$ \\
+Sigma inicial / final & $0.30/0.05$ & $0.30/0.04$ & $0.30/0.04$ \\
+Semillas de validación & 5 & 10 & 10 \\
+Objetivo & 300 & 240 & 200 \\
+Fitness & $10s+0.01C+0.001p$ & $12s+0.01C+0.002p-15$ & $10s+0.01C+0.001p$ \\
+Resultado & 89.35 puntos & 141.31 puntos & 38.70 puntos \\
+\bottomrule
+\end{tabular}
+\caption{Tres iteraciones probadas para Flappy Bird.}
+\end{table}
+
+\subsection{Análisis y evaluación}
+
+Los cambios de la segunda iteración hicieron que el agente aprendiera a superar tuberías de forma más
+frecuente que en la primera. La red más profunda y el mayor número de partidas de evaluación aportaron más
+variedad y estabilidad. Sin embargo, el fitness de la segunda iteración podía combinar demasiadas señales,
+de modo que la recompensa por supervivencia y centrado todavía no garantizaba una política robusta. En la
+tercera iteración se redujo nuevamente el peso relativo del objetivo y se volvió al diseño que había sido
+más estable.
+
+El máximo posible no se ha alcanzado de forma consistente. Los pesos finales se encuentran en
+\href{run:./Material%20para%20la%20práctica%20de%20neuroevolución/mejor_flappy_bird.npy}
+{\texttt{mejor\_flappy\_bird.npy}}, y el vídeo del mejor agente disponible se encuentra en
+\href{run:./Material%20para%20la%20práctica%20de%20neuroevolución/videos/flappy_bird_mejor.mp4}
+{vídeo del campeón}. El comportamiento sigue dependiendo de la semilla y no se puede considerar estable
+hasta que el agente mantenga una media alta de tuberías en las partidas nuevas. Para mejorar estas pruebas
+sería necesario añadir una observación más discriminativa, aumentar la presión sobre el número de tuberías,
+y mantener una población diversa para evitar converger a políticas locales que solo sobreviven durante pocas
+tuberías.
+
 \section{Conclusiones}
 
 \begin{itemize}[leftmargin=*,itemsep=0.15em]
-    \item Un mismo motor de AG, con selección por torneo, reemplazo generacional y elitismo, resuelve los tres
+    \item Un mismo motor de AG, con selección por torneo, reemplazo generacional y elitismo, resuelve los problemas
     problemas cambiando solo la representación y los operadores: permutaciones, vectores reales con cotas y
     pesos de una red neuronal.
     \item En el TSP la combinación de OX y mutación por inversión llega a una ruta de 1247.25 km sobre los 179
